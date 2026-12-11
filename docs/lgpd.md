@@ -1,74 +1,132 @@
 # Mapeamento e Conformidade com a LGPD (Lei 13.709/2018)
 
-Este documento estabelece a fundamentacao juridico-tecnica do tratamento de dados pessoais no **ParseApp**, detalhando os papeis dos agentes de tratamento, as categorias de dados manipuladas, as bases legais aplicaveis e as salvaguardas tecnicas implementadas em conformidade com o **Artigo 11 da Lei Geral de Protecao de Dados Pessoais (LGPD)**.
+Este documento estabelece a fundamentação jurídico-técnica do tratamento de dados pessoais no **ParseApp**, detalhando os papéis dos agentes de tratamento, as categorias de dados manipuladas por tenant, as bases legais rigorosas aplicáveis (com distinção expressa para dados sensíveis de saúde) e as salvaguardas técnicas implementadas por camada arquitetural.
 
 ---
 
-## 1. Papeis dos Agentes de Tratamento
+## 1. Papéis dos Agentes de Tratamento
 
-Na operacao do ParseApp, as responsabilidades legais estao estritamente delimitadas:
+Na operação da plataforma SaaS ParseApp, as responsabilidades legais estão estritamente delimitadas conforme os arts. 5º, 39 e 42 da Lei 13.709/2018:
 
 ```mermaid
 flowchart LR
-    Titular["Titular dos Dados\n(Segurado / Trabalhador)"]
-    Controlador["Controlador\n(Escritorio de Advocacia)"]
-    Operador["Operador\n(ParseApp SaaS)"]
+    Titular["Titular dos Dados\n(Segurado da Previdência / Trabalhador)"]
+    Controlador["Controlador dos Dados\n(Escritório de Advocacia / Tenant)"]
+    Operador["Operador dos Dados\n(ParseApp SaaS)"]
 
-    Titular -->|Outorga procuracao e entrega CNIS| Controlador
-    Controlador -->|Submete PDF para calculo na plataforma| Operador
-    Operador -->|Processa sob instrucao e devolve dados estruturados| Controlador
+    Titular -->|Outorga procuração judicial e entrega extrato CNIS| Controlador
+    Controlador -->|Submete PDF para extração e cálculos processuais| Operador
+    Operador -->|Processa tecnicamente e devolve dados tabulares| Controlador
 ```
 
-- **Titular dos Dados:** O trabalhador ou segurado da Previdencia Social, pessoa natural a quem se referem os dados cadastrais, vinculos de emprego e remuneracoes contidas no extrato CNIS.
-- **Controlador:** O **Escritorio de Advocacia ou Advogado Autonomo**. E o agente a quem competem as decisoes referentes ao tratamento dos dados pessoais de seus clientes, incluindo a coleta do documento perante o INSS, a definicao da tese juridica e a propositura da acao previdenciaria.
-- **Operador:** O **ParseApp**. A plataforma atua estritamente como operadora de software sob demanda, realizando o processamento tecnico (extracao, estruturacao e armazenamento tabular) exclusivamente sob a determinacao e em nome do Controlador.
+- **Titular dos Dados:** O trabalhador ou segurado da Previdência Social, pessoa natural a quem se referem os dados cadastrais, vínculos empregatícios, salários e eventuais afastamentos por incapacidade contidos no extrato CNIS.
+- **Controlador:** O **Escritório de Advocacia ou Advogado Autônomo** (inquilino da plataforma). É o agente a quem competem privativamente as decisões sobre o tratamento dos dados pessoais de seus clientes, incluindo a coleta do documento junto ao INSS, a escolha da tese jurídica e a instrução de processos.
+- **Operador:** O **ParseApp**. A plataforma atua exclusivamente como operadora técnica de software, realizando a desestruturação e a persistência estritamente sob as ordens e instruções do Controlador, sem destinação própria ou compartilhamento com terceiros.
 
 ---
 
-## 2. Categorias de Dados Tratados e Impacto
+## 2. Categorias de Dados Tratados por Tenant e Nível de Sensibilidade
 
-O extrato CNIS reune informacoes de profunda intimidade sobre a vida laboral e financeira do cidadao:
+O extrato CNIS reúne um espectro detalhado de dados do cidadão, exigindo classificação técnica individualizada:
 
-| Categoria | Campos Especificos | Nivel de Sensibilidade | Justificativa de Uso |
+| Categoria de Dados | Campos Específicos do CNIS | Classificação Legal | Justificativa de Uso no SaaS |
 | :--- | :--- | :---: | :--- |
-| **Identificacao Pessoal** | Nome completo, CPF, NIT/PIS, data de nascimento. | Alto | Vinculacao juridica do segurado ao calculo processual. |
-| **Historico Ocupacional** | Nomes de empregadores, CNPJ/CEI, datas de admissao e demissao, tipo de filiacao. | Medio / Alto | Determinacao do tempo de contribuicao e carencia. |
-| **Dados Financeiros / Salariais** | Remuneracoes mensais historicas, salarios de contribuicao. | Alto | Base de calculo da Renda Mensal Inicial (RMI). |
-| **Indicativos Previdenciarios** | Indicadores de recolhimento em atraso, pendencias e auxilios de saude (auxilio-doenca, aposentadoria por incapacidade permanente). | Sensivel (Art. 11 LGPD) | Identificacao de periodos de incapacidade laboral e necessidade de comprovacao pericial. |
+| **Identificação Cadastral** | Nome completo, CPF, NIT/PIS, data de nascimento, filiação. | Dado Pessoal Ordinário | Identificação unívoca do titular para emissão do cálculo e da petição. |
+| **Histórico Ocupacional** | Empregadores, CNPJ/CEI, datas de admissão e demissão, cargo. | Dado Pessoal Ordinário | Apuração de tempo de contribuição e carência do benefício. |
+| **Histórico Financeiro** | Remunerações mensais históricas desde 1982, salários de contribuição. | Dado Pessoal Financeiro | Base de cálculo da Renda Mensal Inicial (RMI) e evolução contributiva. |
+| **Indicativos Previdenciários de Saúde** | Registros de auxílio por incapacidade temporária (auxílio-doença), aposentadoria por incapacidade permanente (invalidez) e indicadores periciais (`IREC-INDPEND`). | **Dado Pessoal Sensível (Art. 5º, II - Saúde)** | Identificação de períodos de incapacidade e períodos intercalados de recebimento de benefício para cômputo previdenciário. |
 
 ---
 
-## 3. Finalidade e Bases Legais Aplicaveis
+## 3. Finalidade e Bases Legais Aplicáveis
 
-O tratamento de dados realizado por meio do ParseApp fundamenta-se nas seguintes hipoteses legais da Lei 13.709/2018:
+A fundamentação legal do tratamento no ParseApp observa estritamente o rol taxativo da LGPD:
 
-### 3.1 Base Legal do Controlador (Escritorio de Advocacia)
-- **Exercicio Regular de Direitos em Processo Judicial ou Administrativo (Art. 7º, VI e Art. 11, II, "d"):**
-  A analise do CNIS e etapa obrigatoria para instruir peticoes de concessao de beneficios, revisoes de aposentadoria e mandados de seguranca perante o INSS e a Justica Federal.
-- **Execucao de Contrato de Prestacao de Servicos Juridicos (Art. 7º, V):**
-  O segurado contrata o profissional do direito expressamente para avaliar e promover seus direitos previdenciarios.
+### 3.1 Tratamento de Dados Ordinários (Cadastrais e Financeiros)
+- **Base Legal do Controlador:**
+  - **Execução de Contrato de Prestação de Serviços Jurídicos (Art. 7º, V da LGPD):** O titular contrata formalmente o escritório de advocacia para promover o planejamento ou pedido de sua aposentadoria.
+  - **Exercício Regular de Direitos em Processo Judicial ou Administrativo (Art. 7º, VI da LGPD):** Necessidade de instrução de petições iniciais, requerimentos de revisão e recursos no INSS ou na Justiça Federal.
 
-### 3.2 Escopo de Atuacao do Operador (ParseApp)
-O ParseApp nao utiliza os dados pessoais ou salariais dos segurados para qualquer finalidade comercial propria, treinamento de modelos publicos, enriquecimento de bases ou compartilhamento com terceiros. A utilizacao e adstrita ao cumprimento das instrucoes do Controlador para a entrega do calculo contratado.
+### 3.2 Tratamento de Dados Sensíveis de Saúde (Auxílio-Doença e Invalidez)
+> [!IMPORTANT]
+> **Distinção Jurídica Crítica (Artigo 11 da LGPD):**
+> A hipótese de "execução de contrato" ordinária do Artigo 7º, V **NÃO se aplica** a dados sensíveis de saúde. Para os registros de benefícios por incapacidade e auxílio-doença presentes no CNIS, o tratamento fundamenta-se privativamente no:
+> - **Artigo 11, II, alínea "d" da LGPD:** *Tratamento de dados sensíveis indispensável para o exercício regular de direitos, inclusive em contrato e em processo judicial, administrativo e arbitral.*
+> 
+> O histórico de auxílio-doença e afastamentos médicos constante no extrato CNIS é peça essencial e insubstituível para comprovar a incapacidade laboral pretérita ou para requerer o cômputo de períodos em benefício como tempo de contribuição na Justiça.
+
+### 3.3 Diretriz de Minimização do Operador (ParseApp)
+O ParseApp não comercializa, não expõe e não utiliza dados dos segurados para publicidade, enriquecimento de base ou treinamento de inteligência artificial de terceiros. A atuação limita-se à conversão do binário em dados tabulares requeridos pelo advogado.
 
 ---
 
-## 4. Medidas Tecnicas e Salvaguardas de Seguranca
+## 4. Medidas Técnicas e de Segurança por Camada Arquitetural
 
-Para proteger os dados e mitigar riscos de vazamento ou acesso nao autorizado, a aplicacao implementa as seguintes garantias de engenharia de software:
+As salvaguardas de conformidade estão distribuídas pelas quatro camadas do sistema:
 
-### 4.1 Principio da Minimizacao e Armazenamento Efemero
-- O ParseApp nao mantem um repositorio definitivo de arquivos PDF.
-- O arquivo original do CNIS e gravado temporariamente em volume efemero (`/tmp/uploads/parseapp/`) unicamente pelo tempo necessario para que o worker execute a leitura dos caracteres.
-- A exclusao fisica do PDF (`os.unlink`) e executada de maneira deterministica no bloco `finally:` de cada tarefa, impedindo que o documento original permaneca acessivel no disco mesmo em caso de erro na extracao.
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ 1. Camada de Apresentação e Rede: TLS 1.3, CSP, HSTS, SameSite Cookies │
+├────────────────────────────────────────────────────────────────────────┤
+│ 2. Camada de Aplicação (API): Auth JWT, Validação Fail-Fast, Logs Limpos │
+├────────────────────────────────────────────────────────────────────────┤
+│ 3. Camada de Dados: Schema-per-Tenant, Expurgo Efêmero no finally:     │
+├────────────────────────────────────────────────────────────────────────┤
+│ 4. Camada de Infraestrutura: Contêineres Isolados, Rotação de Backups  │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
-### 4.2 Isolamento Logico Multi-Tenant
-- Todo acesso aos registros gravados no banco de dados (`clientes`, `contribuicoes`, `extractions_logs`, `extraction_jobs`) e estritamente restrito atraves do identificador do advogado autenticado (`advogado_id`).
-- Um escritorio nao possui meios tecnicos de consultar, alterar ou visualizar o historico contributivo de clientes atendidos por outro escritorio. Tentativas de acesso indevido por ID direto resultam em retorno HTTP 404 imediato.
+### 4.1 Camada de Apresentação e Rede
+- **Criptografia em Trânsito:** Toda a comunicação entre o navegador do usuário e o sistema ocorre sob HTTPS forçado via TLS 1.3 com certificado automatizado e cabeçalhos `Strict-Transport-Security` (HSTS).
+- **Proteção de Sessão:** Tokens de autenticação armazenados em cookies com os atributos `HttpOnly`, `Secure` e `SameSite=Lax`, impedindo captura via ataques de Cross-Site Scripting (XSS).
+- **Política de Conteúdo (CSP):** Bloqueio de injeção de scripts externos inline.
 
-### 4.3 Sanitizacao de Logs e Observabilidade
-- Registros de log da aplicacao (`_LOGGER.info` / `_LOGGER.error`) e a tabela de auditoria `extractions_logs` gravam apenas o nome do arquivo, carimbos de data/hora e o status de sucesso/falha tecnica do processador.
-- E proibida a inclusao de CPFs, valores de salarios ou dados cadastrais de segurados em mensagens de log que possam ser visualizadas por desenvolvedores ou ferramentas de monitoramento.
+### 4.2 Camada de Aplicação e API
+- **Autenticação e Escopo Obrigatório:** Cada requisição HTTP valida a assinatura e a validade temporal do JWT (`app.core.security.decode_access_token`).
+- **Validação Fail-Fast de Arquivos:** Verificação dos bytes iniciais do arquivo para rejeitar documentos corrompidos ou alheios antes de qualquer persistência durável.
+- **Sanitização Estrita de Logs (Zero PII):** O sistema de logs (`logging.getLogger`) nunca imprime CPF, nome de titular, valores de salários ou identificadores nominais. Apenas o status da operação, UUID do job e código de erro são auditados.
 
-### 4.4 Ambientes de Testes com Dados Sinteticos
-- Toda a bateria de testes automatizados (`tests/`) e executada em bancos SQLite em memoria e fixtures isoladas, utilizando exclusivamente massas de dados ficticias (nomes gerados sinteticamente e CPFs de teste sem correspondencia com pessoas reais).
+### 4.3 Camada de Dados e Persistência
+- **Isolamento Físico-Lógico por Schema:** Cada escritório possui um schema isolado no PostgreSQL (`tenant_<uuid>`). Uma transação configurada para o tenant A não enxerga nem interage com tabelas do tenant B.
+- **Armazenamento Efêmero com Expurgo Determinado:** O arquivo PDF original nunca é gravado permanentemente em buckets de nuvem. Permanece unicamente em volume efêmero durante a extração e é excluído deterministicamente via `os.unlink` dentro de um bloco `finally:`.
+- **Integridade Relacional:** Exclusões em cascata (`ON DELETE CASCADE`) garantem que a remoção de um cliente remova todos os seus históricos contributivos e logs correlacionados.
+
+### 4.4 Camada de Infraestrutura e Backups
+- **Segregação de Recursos:** Execução em contêineres Docker independentes (`parse-app` e `postgres`), sem privilégios de root no host e com volumes montados de forma restrita.
+- **Criptografia em Repouso (Encryption at Rest):** Dados armazenados no volume persistente do PostgreSQL utilizam criptografia de disco no host (LUKS / AES-256).
+
+---
+
+## 5. Ciclo de Vida do Tenant: Cancelamento e Expiração nos Backups
+
+Uma exigência central de conformidade é o tratamento seguro dos dados quando um escritório cliente encerra o contrato com a plataforma:
+
+```mermaid
+flowchart TD
+    Cancel["Cancelamento da Assinatura\n(Pelo Usuário ou Inadimplência)"]
+    Fase1["Fase 1: Carência e Exportação (D+0 a D+30)\n- Acesso restrito a 'Apenas Leitura'\n- Exportação integral em massa (CSV/XLSX)\n- Bloqueio de novos uploads de CNIS"]
+    Fase2["Fase 2: Expurgo Operacional (D+30)\n- Execução de DROP SCHEMA 'tenant_<id>' CASCADE\n- Remoção de credenciais e metadados no schema public\n- Dados deixam de existir no banco de dados ativo"]
+    Fase3["Fase 3: Expiração em Backups Físicos (D+60)\n- Backups diários possuem retenção máxima de 30 dias (FIFO)\n- Imagens antigas de backup são destruídas e sobrescritas\n- Expurgo total e irreversível de qualquer mídia"]
+
+    Cancel --> Fase1
+    Fase1 --> Fase2
+    Fase2 --> Fase3
+```
+
+1. **Fase 1 — Carência e Exportação de Dados (D+0 a D+30):**
+   - Ao cancelar a assinatura pelo portal (ou via webhook de cancelamento do Asaas), o status da conta é alterado para `canceled`.
+   - Durante 30 dias subsequentes, o advogado titular possui direito de exportar todos os históricos cadastrados de seus clientes em formato aberto (CSV/XLSX).
+   - O envio de novos extratos para processamento fica desabilitado.
+
+2. **Fase 2 — Expurgo no Banco de Dados Operacional (D+30):**
+   - Decorrido o prazo regulamentar de carência, uma rotina automatizada executa:
+     ```sql
+     DROP SCHEMA IF EXISTS "tenant_<advogado_id_hex>" CASCADE;
+     DELETE FROM public.advogados WHERE id = '<advogado_id>';
+     ```
+   - O schema isolado do inquilino e todas as tabelas e dados de clientes são fisicamente destruídos da base de produção.
+
+3. **Fase 3 — Expiração nos Backups e Destruição Definitiva (D+60):**
+   - Os backups automatizados do banco de dados (WAL archiving e snapshots lógicos) operam com **política de retenção máxima de 30 dias com rotação FIFO** (*First In, First Out*).
+   - Todos os arquivos de backup são cifrados com AES-256 e protegidos por chave assimétrica.
+   - Decorridos 30 dias da execução do `DROP SCHEMA` na base ativa, o último snapshot contendo os dados daquele tenant atinge seu prazo de validade e é sobrescrito e destruído, garantindo que em no máximo **60 dias a contar do cancelamento**, nenhum vestígio do tenant persista em qualquer ambiente ou mídia da infraestrutura.

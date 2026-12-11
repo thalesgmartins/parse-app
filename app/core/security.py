@@ -39,7 +39,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 
 def create_access_token(
-    data: dict[str, str],
+    data: dict[str, object],
     expires_delta: timedelta | None = None,
 ) -> str:
     """Cria um token JWT codificado com tempo de expiração.
@@ -51,7 +51,7 @@ def create_access_token(
     Returns:
         Token JWT assinado.
     """
-    to_encode = data.copy()
+    to_encode: dict[str, object] = dict(data)
     expire = datetime.now(timezone.utc) + (
         expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     )

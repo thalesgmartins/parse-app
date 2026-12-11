@@ -2,6 +2,9 @@
 
 from datetime import timedelta
 
+import pytest
+
+from app.core.config import carregar_secret_key
 from app.core.security import (
     create_access_token,
     decode_access_token,
@@ -56,3 +59,25 @@ def test_token_expirado_retorna_none() -> None:
 
     # Assert
     assert payload is None
+
+
+@pytest.mark.parametrize(
+    "env_vars",
+    [
+        {},
+        {"SECRET_KEY": ""},
+        {"SECRET_KEY": "   "},
+        {"SECRET_KEY": "parseapp-super-secret-key-change-in-production"},
+        {"SECRET_KEY": "sua-chave-secreta-super-segura-troque-em-producao"},
+    ],
+)
+def test_carregar_secret_key_recusa_ausente_ou_padrao(env_vars: dict[str, str]) -> None:
+    """Garante que a aplicação recuse subir sem SECRET_KEY ou com valor padrão."""
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        carregar_secret_key(env_vars)
+
+
+def test_carregar_secret_key_aceita_chave_definida() -> None:
+    """Garante que uma SECRET_KEY válida é retornada corretamente."""
+    chave = carregar_secret_key({"SECRET_KEY": "chave-aleatoria-producao-segura-123"})
+    assert chave == "chave-aleatoria-producao-segura-123"

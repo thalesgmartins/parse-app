@@ -1,31 +1,42 @@
-# Documentacao Tecnica - ParseApp
+# Documentação Técnica — ParseApp
 
-Este diretorio centraliza a documentacao tecnica, arquitetural e de conformidade legal da plataforma **ParseApp**, desenvolvida para a disciplina de **Arquitetura de Software SaaS** (Engenharia de Computacao).
-
----
-
-## Estrutura da Documentacao
-
-A documentacao esta organizada nas seguintes secoes especializadas:
-
-1. **[Modelagem Arquitetural (C4 Model)](arquitetura/c4-model.md)**
-   - **Nivel 1 - Diagrama de Contexto:** Interacao entre o Advogado, o ParseApp, servicos governamentais (Meu INSS / Gov.br), gateways de pagamento e servicos de notificacao.
-   - **Nivel 2 - Diagrama de Conteineres:** Divisao dos conteineres da aplicacao (Front-end HTML/HTMX, API FastAPI, Motor de Processamento com pdfplumber e Banco de Dados PostgreSQL).
-
-2. **Registros de Decisoes de Arquitetura (ADRs)**
-   - **[ADR 001 - Isolamento de Dados (Multi-Tenancy Obrigatório)](arquitetura/adrs/001-multi-tenancy-isolamento.md):** Adocao do modelo Pool com isolamento logico via chaves estrangeiras e Row-Level Security no PostgreSQL em vez de bancos separados por escritorio.
-   - **[ADR 002 - Processamento Assincrono com Fila Nativa no PostgreSQL](arquitetura/adrs/002-processamento-assincrono-fila-postgres.md):** Emprego da clausula `FOR UPDATE SKIP LOCKED` do PostgreSQL como fila ACID confiavel, sem a sobrecarga operacional de um Redis intermediario.
-   - **[ADR 003 - Armazenamento Efemero de Documentos](arquitetura/adrs/003-armazenamento-efemero.md):** Minimizacao do ciclo de vida dos PDFs originais, persistindo em disco temporario apenas durante o parsing e descartando obrigatoriamente no bloco `finally:`.
-   - **[ADR 004 - Rejeicao de Mecanismo de Auto-Atualizacao In-App](arquitetura/adrs/004-descarte-auto-update-in-app.md):** Fundamentacao arquitetural do descarte do botao de atualizacao pelo cliente em modelo Cloud SaaS centralizado.
-
-3. **[Mapeamento de Conformidade com a LGPD (Lei 13.709/2018)](lgpd.md)**
-   - Papéis definidos: Titular dos Dados (segurado), Controlador (escritorio de advocacia) e Operador (ParseApp).
-   - Dados tratados, sensibilidade juridica e bases legais (Art. 11 da LGPD).
-   - Medidas tecnicas de protecao: isolamento logico, descarte efemero e auditoria sanitizada.
+Este diretório centraliza os artefatos de arquitetura, operação, segurança, custos e conformidade do **ParseApp**, cobrindo as entregas **E1 a E4** da disciplina de Arquitetura de Software SaaS.
 
 ---
 
-## Referencias
-- Documento de entrega preliminar: [`docs/Checkpoint 1.pdf`](Checkpoint%201.pdf)
-- Código-fonte principal da aplicacao: [`app/`](../app/)
-- Suite de testes: [`tests/`](../tests/)
+## 1. Arquitetura, Visão e Domínio (E1 & E2)
+
+| Artefato | Arquivo | Descrição |
+| :--- | :--- | :--- |
+| **Visão do Produto e Personas** | [`docs/visao.md`](visao.md) | Problema do CNIS, clientes fictícios, personas de tenant e catálogo de planos (`app/services/quotas.py`). |
+| **Diagramas C4 (Níveis 1, 2 e 3)** | [`docs/c4/README.md`](c4/README.md) / [`docs/arquitetura/c4-model.md`](arquitetura/c4-model.md) | Contexto (Asaas, Meu INSS, Notificações), Contêineres com limites de tenant e fila `SKIP LOCKED`, e Componentes críticos. |
+| **Mapa de Contextos (DDD)** | [`docs/contextos.md`](contextos.md) | Bounded Contexts (Identidade, Assinaturas/Quotas, Ingestão/Fila, Domínio Previdenciário), ACL e Linguagem Ubíqua. |
+| **Atributos de Qualidade** | [`docs/atributos.md`](atributos.md) | Cenários estímulo-resposta mensuráveis e trade-offs explícitos. |
+| **Mapeamento LGPD** | [`docs/lgpd.md`](lgpd.md) | Papéis, dados sensíveis de saúde sob **Art. 11, II, "d"**, salvaguardas por camada e ciclo de cancelamento (`D+30` / `D+60`). |
+
+---
+
+## 2. ADRs — Registros de Decisão de Arquitetura
+
+| ADR | Decisão | Arquivo |
+| :--- | :--- | :--- |
+| **ADR 001** | **Multi-Tenancy: Schema-per-Tenant no PostgreSQL** (comparativo Pool vs Silo vs Schema com números do ParseApp, `SET LOCAL search_path` e listener `after_begin`) | [`001-multi-tenancy-isolamento.md`](arquitetura/adrs/001-multi-tenancy-isolamento.md) |
+| **ADR 002** | **Processamento Assíncrono com Fila Transacional (`FOR UPDATE SKIP LOCKED`)** e recuperação de jobs no `lifespan` | [`002-processamento-assincrono-fila-postgres.md`](arquitetura/adrs/002-processamento-assincrono-fila-postgres.md) |
+| **ADR 003** | **Armazenamento Efêmero em Volume Compartilhado** (`/tmp/uploads/parseapp`) com remoção no `finally:` | [`003-armazenamento-efemero.md`](arquitetura/adrs/003-armazenamento-efemero.md) |
+| **ADR 004** | **Descarte de Auto-Atualização In-App** em modelo Cloud SaaS centralizado (CI/CD + Release Please) | [`004-descarte-auto-update-in-app.md`](arquitetura/adrs/004-descarte-auto-update-in-app.md) |
+| **ADR 005** | **Ambiente de Execução Multi-Serviços** (`parse-app` + `postgres` via Docker Compose) | [`005-ambiente-execucao-multiservicos.md`](arquitetura/adrs/005-ambiente-execucao-multiservicos.md) |
+| **ADR 006** | **Padrão de Comunicação entre Serviços** (Síncrono HTTP/REST vs Assíncrono com Fila Relacional) | [`006-comunicacao-entre-servicos.md`](arquitetura/adrs/006-comunicacao-entre-servicos.md) |
+
+*(Espelho compatível disponível também em [`docs/adr/`](adr/)).*
+
+---
+
+## 3. Operação, Custos, Segurança e Governança (E3 & E4)
+
+| Artefato | Arquivo | Descrição |
+| :--- | :--- | :--- |
+| **Custo por Tenant (4.4)** | [`docs/custo-por-tenant.md`](custo-por-tenant.md) | Premissas, cotação de infraestrutura em R$, benchmark local e custo decomposto por escritório/tier. |
+| **SLOs, SLIs e Carga (3.3–3.4)** | [`docs/slo.md`](slo.md) | Fórmulas de SLI, SLOs (300 ms / 100 ms / 3 s), Error Budget, script [`script/load/k6_slo.js`](../script/load/k6_slo.js) e resultados locais. |
+| **Checklist de Segurança (3.5)** | [`docs/seguranca.md`](seguranca.md) | Controles mapeados ao código e testes + hardening de `SECRET_KEY` obrigatória em `app/core/config.py`. |
+| **Uso de IA (Seção 3, Item 4)** | [`docs/uso-de-ia.md`](uso-de-ia.md) | Transparência de ferramentas utilizadas, validação humana e política de zero dados reais. |
+| **Apresentação / Slides E4 (4.5)** | [`docs/slides-e4.html`](slides-e4.html) / [`docs/apresentacao-e4.md`](apresentacao-e4.md) | Deck interativo em HTML e roteiro em Markdown para a defesa final. |
