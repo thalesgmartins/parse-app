@@ -1,12 +1,48 @@
 """Configurações centrais da aplicação."""
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 # Carrega variáveis do arquivo .env
 load_dotenv()
+
+_SECRET_KEYS_INSEGURAS = frozenset(
+    {
+        "",
+        "parseapp-super-secret-key-change-in-production",
+        "sua-chave-secreta-super-segura-troque-em-producao",
+    }
+)
+
+
+def carregar_secret_key(environ: Mapping[str, str] | None = None) -> str:
+    """Obtém e valida a chave secreta usada na assinatura dos tokens JWT.
+
+    Recusa a inicialização caso a variável ``SECRET_KEY`` esteja ausente,
+    vazia ou configurada com valores de exemplo inseguros.
+
+    Args:
+        environ: Mapeamento de variáveis de ambiente a consultar. Usa ``os.environ``
+            quando omitido.
+
+    Returns:
+        Chave secreta validada.
+
+    Raises:
+        RuntimeError: Se ``SECRET_KEY`` não estiver definida ou usar valor padrão.
+    """
+    fonte = os.environ if environ is None else environ
+    chave = fonte.get("SECRET_KEY", "").strip()
+    if chave in _SECRET_KEYS_INSEGURAS:
+        raise RuntimeError(
+            "Variável de ambiente SECRET_KEY obrigatória ausente ou com valor padrão inseguro. "
+            "Defina uma chave aleatória antes de iniciar a aplicação."
+        )
+    return chave
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -15,7 +51,7 @@ DATABASE_URL = os.getenv(
     "postgresql+psycopg://postgres:postgres@localhost:5432/parseapp",
 )
 
-SECRET_KEY = os.getenv("SECRET_KEY", "parseapp-super-secret-key-change-in-production")
+SECRET_KEY = carregar_secret_key()
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "/tmp/uploads/parseapp"))

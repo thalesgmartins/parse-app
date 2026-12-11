@@ -1,43 +1,57 @@
-# ADR 003: Armazenamento Efemero de Documentos e Minimizacao de Dados
+# ADR 003: Armazenamento Efêmero em Volume Compartilhado e Minimização de Dados
 
 ## Status
-Aprovado
+Aprovado e Implementado
 
 ## Data
-2026-10-06 (Formalizado no Checkpoint 1 e implementado na Fase 4)
+2026-10-06 (Proposta Inicial) | 2026-10-20 (Revisão para Etapa 2 - Esclarecimento de Armazenamento e Tolerância a Falhas)
 
 ## Contexto
-O extrato CNIS contem dados de alto impacto sobre a vida do segurado: historico profissional completo, relacao de salarios nominais desde 1982, dados de identificacao (CPF, NIT/PIS) e indicativos de beneficios por incapacidade ou saude (auxilio-doenca e aposentadoria por invalidez).
+O extrato CNIS contém dados pessoais e financeiros de alto impacto (CPF, NIT, remunerações nominais e registros de auxílio por incapacidade/saúde). 
 
-A equipe precisava decidir se deveria armazenar de forma permanente os arquivos PDF originais submetidos (utilizando servicos de *object storage* como Amazon S3, Google Cloud Storage ou MinIO) ou trata-los de maneira efemera.
+Na proposta inicial do Checkpoint 1, cogitou-se manter os arquivos PDF "em memória RAM". No entanto, na análise técnica da implementação, identificou-se que reter dezenas de arquivos binários de 5 a 20 MB diretamente na memória RAM dos contêineres Uvicorn traria graves riscos:
+1. **Risco de OOM (Out Of Memory Crash):** 30 uploads simultâneos poderiam consumir gigabytes de memória RAM, derrubando o processo web.
+2. **Impossibilidade de Desacoplamento de Workers:** Um worker de extração rodando em processo ou contêiner separado não teria acesso à memória do processo web.
+3. **Perda Irreversível em Quedas:** Se o processo reiniciasse, todos os arquivos em memória RAM desapareceriam instantaneamente.
 
-Manter copias permanentes dos PDFs introduzia os seguintes desafios:
-1. **Passivo Juridico e Risco de Vazamento (LGPD):** A guarda desnecessaria de documentos originais amplia substancialmente a superficie de ataque da aplicacao.
-2. **Custo de Armazenamento:** Acumulo continuo de dezenas de gigabytes de arquivos binarios sem necessidade apos a conclusao dos calculos.
-3. **Consumo de Memoria RAM:** Carregar o binario do PDF inteiramente em memoria durante o upload para processa-lo síncronamente sobrecarregava os contêineres.
+Por outro lado, armazenar cópias permanentes dos PDFs em buckets de nuvem (Amazon S3 / Google Cloud Storage) criaria um passivo jurídico perpétuo sob a LGPD e custos desnecessários de armazenamento.
 
-## Decisao
-Adotamos uma politica rigorosa de **Armazenamento Efemero e Minimizacao de Dados**:
+## Decisão
 
-1. **Gravacao Streaming em Volume Efemero:**
-   Durante o upload (`POST /cnis/extrair-html`), o fluxo multipart do arquivo e gravado em blocos (via `shutil.copyfileobj`) diretamente no diretorio temporario `/tmp/uploads/parseapp/{job_id}.pdf`. O arquivo nunca e acumulado de forma integral na RAM dos processos web.
+Adotamos a política de **Armazenamento Efêmero em Volume Compartilhado com Streaming**:
 
-2. **Extracao e Persistencia Apenas dos Dados Estruturados:**
-   O worker assincrono le o arquivo a partir do disco temporario, realiza o parsing e armazena unicamente os dados tabulares necessarios para os calculos juridicos nas tabelas `clientes` e `contribuicoes`.
+1. **Gravação por Streaming em Volume Temporário (Sem Carga em RAM):**
+   Durante o upload (`POST /cnis/extrair-html`), a API lê o fluxo de bytes via streaming e grava diretamente em disco em blocos através de `shutil.copyfileobj`:
+   - Caminho: `/tmp/uploads/parseapp/{job_id}.pdf`
+   - O arquivo **NUNCA** é alocado inteiramente na memória RAM do contêiner.
 
-3. **Exclusao Fisica Obrigatoria no Bloco `finally:`:**
-   Independentemente do resultado da extracao (sucesso ou falha por erro de formato), a rotina de processamento garante a remocao imediata do arquivo do disco atraves de `os.unlink` dentro de um bloco `finally:`.
+2. **Montagem em Volume Docker Compartilhado (`parse_uploads`):**
+   O diretório `/tmp/uploads/parseapp` é montado a partir de um volume Docker nomeado compartilhado (`parse_uploads:/tmp/uploads/parseapp`).
+   - Isso permite que o contêiner web e eventuais contêineres de workers assíncronos acessem o mesmo sistema de arquivos físico.
+   - Em caso de reinício abrupto do contêiner (`docker restart parse-app`), o sistema de arquivos efêmero **não é destruído**. Os 30 arquivos físicos continuam preservados no volume aguardando o processamento da fila recuperada pelo `lifespan`.
 
-Rejeitamos o armazenamento permanente de arquivos PDF brutos em servicos de nuvem S3/MinIO.
+3. **Expurgo Físico Determinístico no Bloco `finally:`:**
+   Assim que o motor conclui a extração dos dados tabulares (ou em caso de falha de validação ou exceção inesperada), a exclusão física do arquivo é compulsoriamente executada:
+   ```python
+   finally:
+       if caminho_arquivo and os.path.exists(caminho_arquivo):
+           try:
+               os.unlink(caminho_arquivo)
+           except OSError as exc:
+               _LOGGER.warning("Falha ao remover arquivo temporário: %s", exc)
+   ```
+   Dessa forma, o ciclo de vida do arquivo binário limita-se estritamente ao tempo em que o job permanece na fila e em processamento (habitualmente menos de 5 segundos).
 
-## Consequencias
+---
+
+## Consequências
 
 ### Positivas
-- **Conformidade com o Artigo 11 da LGPD:** Cumprimento direto dos principios de finalidade, necessidade e minimizacao da Lei 13.709/2018. O dado pessoal e retido somente na medida exata para a execucao dos calculos contratados pelo titular com o escritorio.
-- **Reducao Radical da Superficie de Ataque:** Caso o servidor sofra um comprometimento fisico ou intrusao, nao ha repositorio historico de extratos governamentais armazenados em disco.
-- **Zero Custo de Object Storage:** Dispensa a contratacao e a configuracao de buckets pagos de armazenamento de objetos.
-- **Eficiencia de Memoria:** A RAM do servidor permanece constante e previsivel, nao variando com o tamanho do documento submetido.
+- **Conformidade Estrita com o Artigo 11 da LGPD:** Cumprimento rigoroso do princípio da minimização. O documento bruto deixa de existir assim que as tabelas são povoadas.
+- **Pegada de Memória Previsível:** O consumo de RAM da API é plano e imune ao tamanho dos PDFs submetidos.
+- **Resiliência a Reinícios:** Os arquivos pendentes na fila sobrevivem a reinícios do contêiner graças ao volume compartilhado persistente.
+- **Zero Custo com Buckets de Nuvem:** Não há despesas com S3, egress de rede ou ciclo de vida de objetos em nuvem.
 
 ### Negativas / Riscos Mitigados
-- **Impossibilidade de Reanalise Direta do PDF Original:** Se o parser for aprimorado futuramente, nao havera como reprocessar retroativamente os mesmos arquivos originais sem que o usuario realize novo upload.
-  - *Mitigacao aceita:* Na rotina previdenciaria, extratos sofrem atualizacoes constantes pelo INSS (inclusao de novos recolhimentos e atualizacao monetaria). Quando uma nova acao e distribuida, os advogados obrigatoriamente solicitam do cliente um extrato CNIS atualizado.
+- **Impossibilidade de Reanálise Retroativa:** Se o parser for atualizado com novas regras de negócio, os PDFs antigos já foram destruídos e não podem ser reprocessados sem novo upload pelo usuário.
+  - *Mitigação aceita:* No domínio jurídico previdenciário, extratos CNIS sofrem constantes atualizações pelo próprio INSS. Em qualquer nova petição ou cálculo judicial, o advogado obrigatoriamente solicita a emissão de um extrato recente do portal Meu INSS.

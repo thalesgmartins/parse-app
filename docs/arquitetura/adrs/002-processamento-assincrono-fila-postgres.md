@@ -1,48 +1,63 @@
-# ADR 002: Processamento Assincrono de PDFs com Fila Nativa no PostgreSQL
+# ADR 002: Processamento Assíncrono com Fila Transacional no PostgreSQL (SKIP LOCKED)
 
 ## Status
-Aprovado
+Aprovado e Implementado
 
 ## Data
-2026-10-08 (Implementado na Fase 4)
+2026-10-08 (Implementação Inicial) | 2026-10-20 (Revisão para Etapa 2 - Resiliência e Recuperabilidade)
 
 ## Contexto
-Extratos CNIS oficiais podem conter de 5 a mais de 80 paginas, abrangendo ate quatro decadas de historico contributivo de um segurado. O processo de analise textual via `pdfplumber` exige varredura pagina a pagina e operacoes de regex/split, demandando entre 3 e 25 segundos dependendo do tamanho do arquivo.
+Extratos previdenciários CNIS podem variar de 5 a mais de 80 páginas, com centenas de vínculos e remunerações desde 1982. A leitura e extração dos dados via `pdfplumber` demanda de 2 a 15 segundos de computação intensiva de CPU por documento.
 
-Processar esse arquivo diretamente no ciclo sincrono da requisicao HTTP (`POST /cnis/extrair-html`) apresentava serios problemas arquiteturais:
-1. **Bloqueio de Workers HTTP:** Cada requisicao mantinha um processo Uvicorn/FastAPI bloqueado pelo tempo total da analise, degradando drasticamente o throughput global da aplicacao.
-2. **Timeout de Rede:** Conexoes lentas ou navegadores poderiam sofrer *Gateway Timeout* (HTTP 504).
-3. **Perda de Estado:** Qualquer instabilidade no cliente durante o upload resultava no aborto de todo o trabalho sem rastreabilidade.
+Executar o parsing de forma síncrona dentro da requisição HTTP (`POST /cnis/extrair-html`):
+1. **Bloquearia os workers do servidor HTTP (Uvicorn):** Degradando a capacidade de atendimento da API e elevando o tempo de resposta a níveis inaceitáveis.
+2. **Geraria Timeouts de Rede (HTTP 504):** Conexões lentas ou clientes móveis sofreriam quedas de requisição.
+3. **Causaria Perda de Estado em Quedas:** Caso o servidor reiniciasse durante o processamento, o documento seria perdido sem rastreabilidade.
 
-Avaliou-se a introducao de um *message broker* dedicado (como Redis + Celery ou RabbitMQ) versus a utilizacao do proprio PostgreSQL como fila de trabalhos.
+## Decisão
 
-## Decisao
-Decidiu-se pela adocao de **Processamento Assincrono com Fila Nativa no PostgreSQL** utilizando o operador relacional `FOR UPDATE SKIP LOCKED`:
+Adotamos **Processamento Assíncrono com Fila Transacional Nativa no PostgreSQL** desacoplada do binário do arquivo:
 
-- **Entidade de Fila:** Cria-se a tabela `extraction_jobs` com status `pending`, `processing`, `completed` e `failed`.
-- **Concorrencia Segura:** Os workers adquirem o proximo trabalho disponivel executando:
-  ```sql
-  SELECT * FROM extraction_jobs
-  WHERE status = 'pending'
-  ORDER BY created_at ASC
-  LIMIT 1
-  FOR UPDATE SKIP LOCKED;
-  ```
-  O bloqueio em nivel de linha com `SKIP LOCKED` faz com que outros workers concorrentes ignorem os registros bloqueados e avancem para o proximo sem travar a conexao.
-- **Transicao de Status:** O worker altera atomicamente o status para `processing` e, ao termino, registra as metricas em `completed` ou `failed`.
-- **Orquestracao Imediata:** O endpoint HTTP salva o arquivo no disco, persiste o job no banco e despacha a execucao via `BackgroundTasks` do FastAPI, retornando a resposta ao cliente em menos de 50ms.
-- **Frontend com Polling HTMX:** O cliente recebe um fragmento HTML com `hx-trigger="every 1s"` que consulta `GET /cnis/jobs/{job_id}` e interrompe o polling de forma transparente na conclusao.
+1. **Separação entre Metadados e Binário:**
+   - O arquivo PDF **NÃO é armazenado no banco de dados nem na fila**. Ele é gravado via streaming no volume de arquivos temporários compartilhado (`parse_uploads:/tmp/uploads/parseapp/{job_id}.pdf`).
+   - A fila de trabalhos reside na tabela `extraction_jobs`, registrando: `job_id`, `advogado_id`, `cliente_id`, `nome_arquivo`, `caminho_arquivo_temp`, `status` (`pending`, `processing`, `completed`, `failed`) e timestamps.
 
-A adocao de Redis ou RabbitMQ foi expressamente rejeitada para manter a arquitetura enxuta e robusta no estagio atual.
+2. **Consumo Concorrente com `FOR UPDATE SKIP LOCKED`:**
+   Os workers buscam tarefas de forma atômica e não-bloqueante:
+   ```sql
+   SELECT * FROM extraction_jobs
+   WHERE status = 'pending'
+   ORDER BY created_at ASC
+   LIMIT 1
+   FOR UPDATE SKIP LOCKED;
+   ```
+   Isso permite múltiplos workers assíncronos processando arquivos em paralelo sem conflitos de concorrência ou repetição de tarefas.
 
-## Consequencias
+3. **Comportamento em Queda do Motor com 30 PDFs na Fila:**
+   *Cenário Crítico:* O contêiner da aplicação sofre um crash de hardware ou reinício abrupto (`docker restart parse-app`) com 30 PDFs pendentes ou em processamento.
+   - **Onde estão os arquivos?** Como o diretório temporário está montado no volume Docker persistente `parse_uploads`, os 30 arquivos físicos **não se perdem no reinício do contêiner**.
+   - **O que acontece com os jobs em andamento?** Na reinicialização, o evento de *startup* (`lifespan` do FastAPI em `app.main`) executa uma rotina de autocura transacional:
+     ```python
+     stmt = update(JobExtracao).where(JobExtracao.status == "processing").values(status="pending")
+     db.execute(stmt)
+     db.commit()
+     ```
+   - Todos os jobs que foram interrompidos com status `processing` retornam de forma limpa para `pending`.
+   - O motor de extração retoma imediatamente a execução da fila a partir do ponto de parada, sem necessidade de reenvio pelo usuário.
+   - Caso algum arquivo específico tenha sofrido corrupção no momento da queda, o bloco `try/except` do worker captura a falha, marca o job como `failed` com mensagem clara, estorna os créditos de cota do advogado e continua consumindo os demais 29 arquivos normalmente.
+
+4. **Experiência do Usuário Reativa (HTMX Polling):**
+   O endpoint de upload responde ao navegador em menos de 80ms entregando o fragmento de progresso com `hx-trigger="every 1s"`. A interface consulta periodicamente `GET /cnis/jobs/{job_id}`, recebendo a tabela final formatada assim que o status transiciona para `completed`.
+
+---
+
+## Consequências
 
 ### Positivas
-- **Arquitetura Enxuta (KISS):** O `docker-compose.yml` permanece composto exclusivamente pelo PostgreSQL e pelo servico da API, sem overhead de memoria ou custos operacionais de gerenciar servicos adicionais.
-- **Garantias ACID:** A criacao do job, o registro de auditoria e a gravacao das contribuicoes ocorrem dentro do mesmo mecanismo transacional relacional.
-- **Resiliencia contra Queda de Servidor:** Caso o container seja reiniciado subitamente durante o processamento, os jobs permanecem no banco de dados. O evento de startup (`lifespan`) detecta jobs em `processing` interrompidos e os restaura para `pending`.
-- **Excelente Experiencia do Usuario (UX):** O usuario recebe feedback visual instantaneo, com spinner e barra de progresso animados, sem travamento de tela.
+- **Simplicidade Operacional Extrema (KISS):** Elimina a necessidade de subir e manter um broker intermediário (Redis, RabbitMQ ou Kafka) com monitoramento e custos próprios.
+- **Transacionalidade ACID:** O enfileiramento do job, a reserva de créditos de assinatura e o histórico de auditoria ocorrem sob a mesma transação relacional.
+- **Recuperação Transparente a Falhas:** Nenhuma perda de trabalhos enfileirados em reinícios do serviço.
 
 ### Negativas / Riscos Mitigados
-- **Escala Extrema de Eventos:** Bancos relacionais nao sao indicados para filas com mais de 20.000 mensagens/segundo devido a churn de MVCC.
-  - *Mitigacao:* No contexto de processamento de CNIS juridico, o volume estimado e de dezenas a centenas de arquivos por hora, operando com ampla folga de capacidade. Caso a demanda atinja escala massiva no futuro, a interface de servico (`app.services.worker`) permite a substituicao do backend de fila sem alterar os endpoints publicos.
+- **Volume Extremo de Mensagens:** Filas em tabelas relacionais sofrem com fragmentação de índices e *bloat* se o volume ultrapassar dezenas de milhares de mensagens por minuto.
+  - *Mitigação:* O fluxo do ParseApp é da ordem de dezenas a centenas de arquivos por hora, onde o PostgreSQL opera com menos de 1% de utilização de I/O.

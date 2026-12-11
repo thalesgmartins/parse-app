@@ -4,7 +4,11 @@
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20Multi--Tenant-336791.svg)](https://www.postgresql.org/)
+<<<<<<< Updated upstream
 [![Testes](https://img.shields.io/badge/testes-87%20passed-success.svg)](tests/)
+=======
+[![Testes](https://img.shields.io/badge/testes-93%20passed-success.svg)](tests/)
+>>>>>>> Stashed changes
 
 O **ParseApp** é uma solução SaaS B2B moderna projetada especificamente para escritórios de advocacia previdenciária. A plataforma automatiza ponta a ponta a ingestão, o parsing inteligente, a identificação automática do segurado e a consolidação de dados de extratos previdenciários (**CNIS** - Cadastro Nacional de Informações Sociais) emitidos em formato PDF pelo portal Meu INSS / Gov.br.
 
@@ -236,8 +240,21 @@ O comando executará o parser em modo texto pesquisável e imprimirá a lista es
 
 ### Utilitários e Scripts de Automação
 
+<<<<<<< Updated upstream
 O diretório [`script/`](file:///home/thales/projetos/pessoal/parse-app/script/) oferece ferramentas para automação de tarefas administrativas e desenvolvimento:
 
+=======
+O diretório [`script/`](script/) oferece ferramentas para automação de tarefas administrativas, demonstração e validação de carga:
+
+- **Demonstração ao Vivo de Isolamento Multi-Tenant:** Comprova bloqueio em banco e HTTP 404 na API:
+  ```bash
+  uv run python3 script/demo_isolamento_ao_vivo.py
+  ```
+- **Validação de Carga / SLOs:** Runner local (`executar_carga_local.py`) e script oficial `k6` (`script/load/k6_slo.js`):
+  ```bash
+  uv run python3 script/load/executar_carga_local.py
+  ```
+>>>>>>> Stashed changes
 - **Geração de CNIS Sintético:** Cria PDFs com layout 100% idêntico ao INSS para testes e homologação sem infringir a LGPD:
   ```bash
   uv run python script/gerar_cnis_ficticio.py --saida extrato_demo.pdf
@@ -258,7 +275,11 @@ Consulte o [Manual de Scripts](script/README.md) para documentação completa de
 ## Qualidade de Código e Testes
 
 O projeto segue padrões estritos de engenharia de software e testes contínuos:
+<<<<<<< Updated upstream
 - **87 testes automatizados** com Pytest e pytest-asyncio cobrindo isolamento multi-tenant por schema, quotas atômicas, webhooks do Asaas, autenticação Google OAuth, rate limiting, gerador sintético e rotas HTMX.
+=======
+- **93 testes automatizados** com Pytest e pytest-asyncio cobrindo isolamento multi-tenant por schema, quotas atômicas, webhooks do Asaas, autenticação Google OAuth, rate limiting, gerador sintético e rotas HTMX.
+>>>>>>> Stashed changes
 - Formatação e linting com [Ruff](https://docs.astral.sh/ruff/) (regras PEP 8, isort, modernizações de sintaxe e complexidade).
 - Tipagem estática com tipagem estrita em modelos, serviços e rotas públicas.
 - Hooks de pre-commit para validação antes de cada commit.
@@ -266,7 +287,11 @@ O projeto segue padrões estritos de engenharia de software e testes contínuos:
 Para rodar a suíte completa de testes e ferramentas de qualidade:
 
 ```bash
+<<<<<<< Updated upstream
 # Executa todos os 87 testes automatizados
+=======
+# Executa todos os 93 testes automatizados
+>>>>>>> Stashed changes
 uv run pytest
 
 # Executa o linter Ruff
@@ -377,7 +402,11 @@ parse-app/
 │   ├── docker/                   # Automação de Docker
 │   ├── postgres/                 # Verificação de banco e tabelas
 │   └── gerar_cnis_ficticio.py    # Gerador CLI de extratos para demonstração
+<<<<<<< Updated upstream
 ├── tests/                        # 87 testes automatizados (unitários, integração e E2E)
+=======
+├── tests/                        # 93 testes automatizados (unitários, integração e E2E)
+>>>>>>> Stashed changes
 ├── docker-compose.yml            # Orquestração do app e do PostgreSQL
 ├── Dockerfile                    # Imagem de produção otimizada (python:3.12-slim)
 ├── pyproject.toml                # Dependências do projeto e configurações de ferramentas
@@ -425,6 +454,7 @@ Para o registro detalhado de cada commit e PR, consulte o arquivo [CHANGELOG.md]
 
 ## Documentação Técnica Complementar
 
+<<<<<<< Updated upstream
 Para aprofundamento nas decisões de arquitetura e conformidade, consulte os documentos no diretório [`docs/`](docs/):
 - [Índice Geral da Documentação](docs/README.md)
 - [Diagramas C4 Nível 1 e Nível 2](docs/arquitetura/c4-model.md)
@@ -432,4 +462,23 @@ Para aprofundamento nas decisões de arquitetura e conformidade, consulte os doc
 - [ADR 002 - Processamento Assíncrono com Fila Nativa no PostgreSQL](docs/arquitetura/adrs/002-processamento-assincrono-fila-postgres.md)
 - [ADR 003 - Armazenamento Efêmero e Minimização de Dados](docs/arquitetura/adrs/003-armazenamento-efemero.md)
 - [ADR 004 - Rejeição de Mecanismo de Auto-Atualização In-App para Cloud SaaS](docs/arquitetura/adrs/004-descarte-auto-update-in-app.md)
+=======
+Para aprofundamento nas decisões de arquitetura, custos, operação e conformidade, consulte os documentos no diretório [`docs/`](docs/):
+- [Índice Geral da Documentação](docs/README.md)
+- [Visão do Produto e Personas](docs/visao.md)
+- [Diagramas C4 Níveis 1, 2 e 3](docs/arquitetura/c4-model.md)
+- [Mapa de Contextos Delimitados (DDD)](docs/contextos.md)
+- [Atributos de Qualidade e Trade-offs](docs/atributos.md)
+- [ADR 001 - Multi-Tenancy: Schema-per-Tenant vs Pool vs Silo](docs/arquitetura/adrs/001-multi-tenancy-isolamento.md)
+- [ADR 002 - Processamento Assíncrono com Fila Nativa no PostgreSQL](docs/arquitetura/adrs/002-processamento-assincrono-fila-postgres.md)
+- [ADR 003 - Armazenamento Efêmero em Volume Compartilhado](docs/arquitetura/adrs/003-armazenamento-efemero.md)
+- [ADR 004 - Rejeição de Auto-Atualização In-App para Cloud SaaS](docs/arquitetura/adrs/004-descarte-auto-update-in-app.md)
+- [ADR 005 - Ambiente de Execução Multi-Serviços (Docker Compose)](docs/arquitetura/adrs/005-ambiente-execucao-multiservicos.md)
+- [ADR 006 - Padrão de Comunicação entre Serviços](docs/arquitetura/adrs/006-comunicacao-entre-servicos.md)
+- [Memória de Cálculo — Custo por Tenant](docs/custo-por-tenant.md)
+- [SLOs, SLIs, Error Budgets e Carga (k6)](docs/slo.md)
+- [Checklist de Segurança](docs/seguranca.md)
+>>>>>>> Stashed changes
 - [Mapeamento e Conformidade com a LGPD](docs/lgpd.md)
+- [Registro de Uso de IA](docs/uso-de-ia.md)
+- [Apresentação Final E4 (Slides HTML)](docs/slides-e4.html) | [Roteiro E4](docs/apresentacao-e4.md)

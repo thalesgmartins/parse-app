@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ParseApp - Defesa Final E4 (Arquitetura SaaS)</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #131b2e;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --green: #34d399;
+      --red: #f87171;
+      --yellow: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .deck { flex: 1; position: relative; }
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 2.8rem 4.5rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .slide.active { opacity: 1; pointer-events: auto; transform: translateY(0); }
+    .pill {
+      align-self: flex-start;
+      padding: 0.25rem 0.75rem;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 0.65rem;
+    }
+    h1 { font-size: 2.6rem; font-weight: 800; color: #fff; line-height: 1.15; margin-bottom: 0.5rem; }
+    h2 { font-size: 1.95rem; font-weight: 700; color: #fff; margin-bottom: 0.4rem; }
+    p.lead { font-size: 1.1rem; color: var(--muted); margin-bottom: 1.4rem; line-height: 1.45; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; }
+    .box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.2rem;
+    }
+    .box h3 { font-size: 1.05rem; color: var(--accent); margin-bottom: 0.5rem; }
+    .box p, .box li { font-size: 0.9rem; color: #cbd5e1; line-height: 1.48; }
+    ul { list-style-position: inside; }
+    li { margin-bottom: 0.35rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    th, td { padding: 0.68rem 0.9rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: #0b1120; color: var(--accent); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .tag-green { color: var(--green); font-weight: 600; }
+    .tag-red { color: var(--red); font-weight: 600; }
+    .tag-yellow { color: var(--yellow); font-weight: 600; }
+    code {
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 0.86em;
+      color: #7dd3fc;
+    }
+    pre {
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.9rem 1.1rem;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+      color: #38bdf8;
+      line-height: 1.45;
+      overflow-x: auto;
+    }
+    .talk-track {
+      margin-top: 1.1rem;
+      background: rgba(56, 189, 248, 0.07);
+      border-left: 3px solid var(--accent);
+      padding: 0.65rem 0.95rem;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      line-height: 1.45;
+    }
+    .talk-track strong { color: #f1f5f9; }
+    .bar { position: absolute; top: 0; left: 0; height: 3px; background: var(--accent); transition: width 0.2s; }
+    .nav {
+      height: 52px;
+      background: #0b1120;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 2rem;
+    }
+    .btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 0.4rem 0.95rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: #1e293b; }
+    .btn-blue { background: var(--accent-dark); border-color: var(--accent); }
+    .btn-blue:hover { background: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="bar" id="bar"></div>
+  <div class="deck">
+
+    <!-- Slide 1 -->
+    <div class="slide active">
+      <span class="pill">Arquitetura de Software SaaS · Defesa Final E4</span>
+      <h1>ParseApp — Plataforma Multi-Tenant CNIS</h1>
+      <p class="lead">Extração automatizada de extratos previdenciários do INSS com isolamento por schema, fila ACID e governança de custos.</p>
+      <div class="grid-3">
+        <div class="box">
+          <h3>Problema</h3>
+          <p>Extratos CNIS têm até 80 páginas e 40 anos de remunerações. A digitação manual consome 1–2 horas por segurado e introduz erros em cálculos de RMI.</p>
+        </div>
+        <div class="box">
+          <h3>Produto & Planos</h3>
+          <p><code>trial</code> (3 extratos), <code>autonomo</code> (30 · R$ 49,90), <code>pequeno_escritorio</code> (150 · R$ 129,90), <code>grande_escritorio</code> (600 · R$ 299,90).</p>
+        </div>
+        <div class="box">
+          <h3>Escopo da E4</h3>
+          <p>ADR 001 alinhado ao código, prova de isolamento HTTP 404, custo por tenant decomposto em R$, SLOs/carga, segurança e uso de IA.</p>
+        </div>
+      </div>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "O ParseApp transforma um PDF extenso do INSS em histórico estruturado em segundos. Nesta defesa E4 apresento o alinhamento arquitetural do isolamento por schema, a memória de cálculo de custo por escritório, os SLOs com resultados de carga e o hardening de segurança."
+      </div>
+    </div>
+
+    <!-- Slide 2 -->
+    <div class="slide">
+      <span class="pill">Item 4.1 · ADR 001 Alinhado ao Código</span>
+      <h2>Multi-Tenancy: Pool vs Silo vs Schema-per-Tenant</h2>
+      <p class="lead">ADR 001 atualizado para refletir <code>app/database/tenancy.py</code> com números para 100 escritórios (60 extratos/mês cada).</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Critério</th>
+            <th>Silo Físico (1 DB / cliente)</th>
+            <th>Pool Puro (<code>advogado_id</code> + RLS)</th>
+            <th>Schema-per-Tenant (ParseApp)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Infra (100 tenants)</strong></td>
+            <td><span class="tag-red">R$ 7.500–12.000 / mês</span></td>
+            <td><span class="tag-green">R$ 304,00 / mês</span></td>
+            <td><span class="tag-green">R$ 304,00 / mês</span></td>
+          </tr>
+          <tr>
+            <td><strong>Custo Infra / Escritório</strong></td>
+            <td>R$ 75–120 / mês (quebra R$ 49,90)</td>
+            <td>R$ 3,04 / mês</td>
+            <td><strong>R$ 3,04 / mês</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Risco de Vazamento</strong></td>
+            <td>Zero</td>
+            <td>Médio (falha em policy ou <code>WHERE</code>)</td>
+            <td><span class="tag-green">Muito baixo</span> (<code>search_path</code> no catálogo)</td>
+          </tr>
+          <tr>
+            <td><strong>Expurgo Cancelamento</strong></td>
+            <td><code>DROP DATABASE</code></td>
+            <td><code>DELETE</code> lento + <em>table bloat</em></td>
+            <td><strong>Atômico: <code>DROP SCHEMA CASCADE</code></strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Alinhamos o ADR 001 ao código que já roda desde 01/11: Schema-per-Tenant no Postgres 16. O Silo quebraria nosso plano de R$ 49,90 só no custo de banco. Com schemas dedicados, isolamos clientes, contribuições e jobs no catálogo do banco mantendo R$ 3,04/mês de infra por escritório."
+      </div>
+    </div>
+
+    <!-- Slide 3 -->
+    <div class="slide">
+      <span class="pill">Isolamento em Produção</span>
+      <h2>Como o Banco Sabe Qual Escritório Fala + Barreira API</h2>
+      <p class="lead">Defesa em profundidade: isolamento no namespace SQL + validação de posse com HTTP 404.</p>
+      <pre><code># 1. Regex anti-injection (app/database/tenancy.py:32): ^tenant_[0-9a-f]{32}$
+# 2. JWT autenticado ativa schema na sessão (app/api/auth.py:239):
+SET LOCAL search_path TO "tenant_7a9fa9f6c161480d8aaf16f6673b49ec", public;
+
+# 3. Listener SQLAlchemy 2.0 reaplica o schema a cada nova transação no pool:
+@event.listens_for(Session, "after_begin")
+def _aplicar_search_path_na_transacao(session, transaction, connection): ...
+
+# 4. Defesa na API (app/api/cnis.py:427, 487, 522):
+if not job or job.advogado_id != usuario.id:
+    raise HTTPException(status_code=404, detail="...")</code></pre>
+      <div class="grid-2" style="margin-top: 0.9rem;">
+        <div class="box">
+          <h3>Vetor Job Cross-Tenant</h3>
+          <p><code>tests/test_async_cnis_api.py:195</code> — Advogado autenticado pede job de <code>outro@adv.com</code> e recebe <strong>HTTP 404</strong>.</p>
+        </div>
+        <div class="box">
+          <h3>Vetor Exportação CSV</h3>
+          <p><code>tests/test_export.py:238</code> — Tentativa de baixar CSV de job de outro escritório retorna <strong>HTTP 404</strong>.</p>
+        </div>
+      </div>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Cada requisição valida o JWT, seta o <code>search_path</code> via <code>SET LOCAL</code> e o listener <code>after_begin</code> impede perda de contexto no pool. Na camada HTTP, as rotas de status e exportação CSV checam o dono e devolvem 404 — os dois vetores destacados na devolutiva."
+      </div>
+    </div>
+
+    <!-- Slide 4 -->
+    <div class="slide">
+      <span class="pill">Serviços & Comunicação · ADRs 002, 003, 005, 006</span>
+      <h2>2 Serviços, Fila SKIP LOCKED e Volume Efêmero</h2>
+      <p class="lead">Arquitetura enxuta em Docker Compose com processamento desacoplado e recuperação automática.</p>
+      <div class="grid-2">
+        <div class="box">
+          <h3>Serviços e Comunicação</h3>
+          <ul>
+            <li><strong><code>parse-app</code> + <code>postgres</code>:</strong> Orquestrados via <code>docker-compose.yml</code> com healthcheck.</li>
+            <li><strong>Síncrono (HTTP REST):</strong> Upload streaming (limite 20 MB → 413), auth e webhooks Asaas (timeout 5s).</li>
+            <li><strong>Assíncrono (Fila Postgres):</strong> Consumo via <code>FOR UPDATE SKIP LOCKED</code> sem precisar de Redis/RabbitMQ.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Resiliência a Quedas e LGPD</h3>
+          <ul>
+            <li><strong>Crash Recovery:</strong> Se o motor cair com jobs em <code>processing</code>, o <code>lifespan</code> retorna todos para <code>pending</code> no startup.</li>
+            <li><strong>Volume Efêmero:</strong> PDF gravado em <code>/tmp/uploads/parseapp</code> e apagado no <code>finally:</code> (<code>os.unlink</code>).</li>
+            <li><strong>Estorno de Quota:</strong> PDF inválido rejeitado em &lt; 1 ms (fail-fast) devolve o crédito ao advogado.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Mantivemos 2 serviços no Compose. O upload retorna rápido de forma síncrona, e o parsing pesado entra na fila SKIP LOCKED usando o volume compartilhado de uploads. No finally o PDF é removido, e se o container reiniciar no meio de um lote o lifespan recupera a fila."
+      </div>
+    </div>
+
+    <!-- Slide 5 -->
+    <div class="slide">
+      <span class="pill">Item 4.4 · Memória de Cálculo</span>
+      <h2>Custo por Tenant Decomposto em R$ (<code>docs/custo-por-tenant.md</code>)</h2>
+      <p class="lead">Benchmark medido (1,50 s/extrato, pico 30,4 MB RAM) + Cotação fixa compartilhada de <strong>R$ 304,00/mês</strong> (Compute R$ 139,20 · Postgres R$ 104,40 · Backup/Domínio/Egress R$ 60,40 · S3 R$ 0,00).</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Escala / Plano</th>
+            <th>Receita</th>
+            <th>Infra ÷ N</th>
+            <th>Gateway Asaas (PIX)</th>
+            <th>Custo Total / Tenant</th>
+            <th>Margem Bruta</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>10 tenants (<code>autonomo</code>)</strong></td>
+            <td>R$ 49,90</td>
+            <td>R$ 30,40</td>
+            <td>R$ 1,99</td>
+            <td><strong>R$ 32,39</strong></td>
+            <td><span class="tag-green">35,1% (R$ 17,51)</span></td>
+          </tr>
+          <tr>
+            <td><strong>100 tenants (<code>autonomo</code>)</strong></td>
+            <td>R$ 49,90</td>
+            <td>R$ 3,04</td>
+            <td>R$ 1,99</td>
+            <td><strong>R$ 5,03</strong></td>
+            <td><span class="tag-green">89,9% (R$ 44,87)</span></td>
+          </tr>
+          <tr>
+            <td><strong>100 tenants (<code>pequeno_escritorio</code>)</strong></td>
+            <td>R$ 129,90</td>
+            <td>R$ 3,04</td>
+            <td>R$ 1,99</td>
+            <td><strong>R$ 5,03</strong></td>
+            <td><span class="tag-green">96,1% (R$ 124,87)</span></td>
+          </tr>
+          <tr>
+            <td><strong>100 tenants (<code>grande_escritorio</code>)</strong></td>
+            <td>R$ 299,90</td>
+            <td>R$ 3,04</td>
+            <td>R$ 1,99</td>
+            <td><strong>R$ 5,03</strong></td>
+            <td><span class="tag-green">98,3% (R$ 294,87)</span></td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin-top: 0.7rem; font-size: 0.9rem; color: var(--muted);">Break-even no plano de entrada (<code>autonomo</code>): <strong>7 escritórios pagantes</strong> (R$ 304,00 ÷ R$ 47,91 líquidos).</p>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Nossa infraestrutura compartilhada soma R$ 304/mês com zero gasto de object storage. Para 100 escritórios, são R$ 3,04 de infra mais R$ 1,99 de taxa PIX do Asaas: R$ 5,03 por escritório pagante, garantindo margem de ~90% no plano básico e break-even já no 7º cliente."
+      </div>
+    </div>
+
+    <!-- Slide 6 -->
+    <div class="slide">
+      <span class="pill">Itens 3.3 e 3.4 · SLOs & Carga</span>
+      <h2>SLIs, Fórmulas, Error Budget e Carga (<code>docs/slo.md</code>)</h2>
+      <p class="lead">Metas da E1 formalizadas com script <code>k6</code> (<code>script/load/k6_slo.js</code>) e medição local contra Uvicorn (<code>executar_carga_local.py</code>).</p>
+      <table>
+        <thead>
+          <tr>
+            <th>SLI / Fluxo Medido</th>
+            <th>Meta SLO (30 dias)</th>
+            <th>Vazão (Conc. 10)</th>
+            <th>p50</th>
+            <th>p95 Medido</th>
+            <th>Erros</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>GET /login</code> (Navegação geral)</td>
+            <td><code>>= 99%</code> em <code><= 300 ms</code></td>
+            <td>1.578,4 req/s</td>
+            <td>5,11 ms</td>
+            <td><span class="tag-green">8,46 ms</span></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>GET /cnis/jobs/{id}/status</code></td>
+            <td><code>>= 99%</code> em <code><= 300 ms</code></td>
+            <td>339,4 req/s</td>
+            <td>26,78 ms</td>
+            <td><span class="tag-green">53,69 ms</span></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>GET /cnis/jobs/{outro}/status</code> (404)</td>
+            <td><code>>= 99%</code> em <code><= 100 ms</code></td>
+            <td>449,0 req/s</td>
+            <td>21,52 ms</td>
+            <td><span class="tag-green">29,23 ms</span></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>GET /cnis/jobs/{outro}/csv</code> (404)</td>
+            <td><code>>= 99%</code> em <code><= 100 ms</code></td>
+            <td>410,0 req/s</td>
+            <td>23,76 ms</td>
+            <td><span class="tag-green">30,86 ms</span></td>
+            <td>0</td>
+          </tr>
+          <tr>
+            <td><code>validar_cabecalho_cnis_rapido</code></td>
+            <td><code>>= 99,5%</code> em <code><= 3.000 ms</code></td>
+            <td>—</td>
+            <td>0,26 ms</td>
+            <td><span class="tag-green">0,33 ms</span></td>
+            <td>0</td>
+          </tr>
+        </tbody>
+      </table>
+      <p style="margin-top: 0.7rem; font-size: 0.88rem; color: var(--muted);">Error Budget de disponibilidade (SLO 99,5%): <strong>0,5% (3h36/mês)</strong>. Gargalo observado a 20 VUs no mesmo worker: pool padrão SQLAlchemy (15 conexões).</p>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Transformamos as metas de 300 ms e 100 ms em SLIs com fórmula e error budget. Versionamos o script k6 e medimos localmente no Uvicorn: o polling bateu 53,7 ms no p95 e os bloqueios 404 cross-tenant ficaram abaixo de 31 ms no p95, com zero erros."
+      </div>
+    </div>
+
+    <!-- Slide 7 -->
+    <div class="slide">
+      <span class="pill">Itens 3.5, 1.5 e Uso de IA</span>
+      <h2>Segurança, LGPD e Uso de IA</h2>
+      <p class="lead">Hardening de inicialização, conformidade de dados sensíveis e transparência.</p>
+      <div class="grid-3">
+        <div class="box">
+          <h3>Segurança (<code>docs/seguranca.md</code>)</h3>
+          <ul>
+            <li><strong><code>SECRET_KEY</code> obrigatória:</strong> <code>app/core/config.py</code> agora recusa subir sem chave válida.</li>
+            <li><code>bcrypt</code>, JWT <code>HttpOnly</code>, <code>slowapi</code> (5/min login), limite 20 MB (413), HMAC no webhook Asaas.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>LGPD (<code>docs/lgpd.md</code>)</h3>
+          <ul>
+            <li><strong>Saúde:</strong> Auxílio-doença sob <strong>Art. 11, II, "d"</strong>.</li>
+            <li>Zero PII em logs; descarte do PDF no <code>finally:</code>.</li>
+            <li>Cancelamento: D+30 <code>DROP SCHEMA CASCADE</code> e expiração dos backups FIFO no D+60.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>Uso de IA (<code>docs/uso-de-ia.md</code>)</h3>
+          <ul>
+            <li>Assistência em código/testes/docs com revisão humana e validação por <code>pytest</code>, <code>ruff</code> e <code>mypy</code>.</li>
+            <li>Zero CNIS reais em prompts (apenas PDFs sintéticos).</li>
+          </ul>
+        </div>
+      </div>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Fechamos o ponto extra de segurança recusando a subida da aplicação sem `SECRET_KEY` em `config.py`. Na LGPD, enquadramos auxílio-doença no Artigo 11, II, 'd', formalizamos o expurgo em D+30/D+60 e documentamos o uso de IA sem expor nenhum dado real."
+      </div>
+    </div>
+
+    <!-- Slide 8 -->
+    <div class="slide">
+      <span class="pill">Entrega E4 · Validação Ao Vivo</span>
+      <h2>Pipeline Verde e Demonstração Ao Vivo</h2>
+      <p class="lead">Todos os controles verificados por testes automatizados, análise estática e execução direta.</p>
+      <pre><code># 1. Qualidade, tipagem e suíte completa (93 testes)
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+.venv/bin/mypy app
+.venv/bin/pytest -q
+
+# 2. Demonstração ao vivo de isolamento (Banco + API HTTP 404)
+.venv/bin/python3 script/demo_isolamento_ao_vivo.py
+
+# 3. Benchmark de carga local (SLOs 300ms / 100ms)
+.venv/bin/python3 script/load/executar_carga_local.py</code></pre>
+      <div class="talk-track">
+        <strong>Pitch:</strong> "Temos 93 testes passando, Ruff e Mypy limpos, e todos os documentos da E1 à E4 alinhados em `docs/`. Agora rodo no terminal os testes de isolamento pela API e a demo ao vivo."
+      </div>
+    </div>
+
+  </div>
+
+  <div class="nav">
+    <div style="font-size: 0.85rem; color: var(--muted);" id="counter">Slide 1 de 8</div>
+    <div style="display: flex; gap: 0.5rem;">
+      <button class="btn" onclick="prev()">◀ Anterior</button>
+      <button class="btn btn-blue" onclick="next()">Próximo ▶</button>
+    </div>
+  </div>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    const bar = document.getElementById('bar');
+    const counter = document.getElementById('counter');
+    let idx = 0;
+
+    function go(i) {
+      slides.forEach((s, n) => s.classList.toggle('active', n === i));
+      bar.style.width = `${((i + 1) / slides.length) * 100}%`;
+      counter.textContent = `Slide ${i + 1} de ${slides.length}`;
+      idx = i;
+    }
+    function next() { if (idx < slides.length - 1) go(idx + 1); }
+    function prev() { if (idx > 0) go(idx - 1); }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') next();
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') prev();
+      if (e.key.toLowerCase() === 'f') {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+        else document.exitFullscreen();
+      }
+    });
+    go(0);
+  </script>
+</body>
+</html>
