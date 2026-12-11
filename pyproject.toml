@@ -29,6 +29,9 @@ dependencies = [
 where = ["."]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["web/templates/*.html", "web/static/**/*"]
+
 [project.optional-dependencies]
 dev = ["ruff", "pytest", "pytest-asyncio", "pre-commit", "httpx2>=2.13.1"]
 
