@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.2](https://github.com/thalesgmartins/parse-app/compare/v0.12.1...v0.12.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* adiciona imagens no empacotamento da package ([ba5e704](https://github.com/thalesgmartins/parse-app/commit/ba5e7047050a6c8aec82c25378402f622c3073fe))
+* adiciona imagens no empacotamento da package ([ca04dd4](https://github.com/thalesgmartins/parse-app/commit/ca04dd43ba2197d95bea9c056ef0a6fdc3044f7f))
+
 ## [0.12.1](https://github.com/thalesgmartins/parse-app/compare/v0.12.0...v0.12.1) (2026-11-04)
 
 
