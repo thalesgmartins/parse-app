@@ -78,7 +78,7 @@ As salvaguardas de conformidade estão distribuídas pelas quatro camadas do sis
 
 ### 4.1 Camada de Apresentação e Rede
 - **Criptografia em Trânsito:** Toda a comunicação entre o navegador do usuário e o sistema ocorre sob HTTPS forçado via TLS 1.3 com certificado automatizado e cabeçalhos `Strict-Transport-Security` (HSTS).
-- **Proteção de Sessão:** Tokens de autenticação armazenados em cookies com os atributos `HttpOnly`, `Secure` e `SameSite=Lax`, impedindo captura via ataques de Cross-Site Scripting (XSS).
+- **Proteção de Sessão:** Tokens de autenticação armazenados em cookies com `HttpOnly` e `SameSite=Lax` (e atributo `Secure` habilitado em produção sob terminação HTTPS, conforme registrado em [`docs/seguranca.md`](seguranca.md)).
 - **Política de Conteúdo (CSP):** Bloqueio de injeção de scripts externos inline.
 
 ### 4.2 Camada de Aplicação e API
@@ -104,8 +104,8 @@ Uma exigência central de conformidade é o tratamento seguro dos dados quando u
 ```mermaid
 flowchart TD
     Cancel["Cancelamento da Assinatura\n(Pelo Usuário ou Inadimplência)"]
-    Fase1["Fase 1: Carência e Exportação (D+0 a D+30)\n- Acesso restrito a 'Apenas Leitura'\n- Exportação integral em massa (CSV/XLSX)\n- Bloqueio de novos uploads de CNIS"]
-    Fase2["Fase 2: Expurgo Operacional (D+30)\n- Execução de DROP SCHEMA 'tenant_<id>' CASCADE\n- Remoção de credenciais e metadados no schema public\n- Dados deixam de existir no banco de dados ativo"]
+    Fase1["Fase 1: Carência e Exportação (D+0 a D+30)\n- Preservação de acesso até o fim do ciclo vigente\n- Exportação integral em formato aberto (CSV)\n- Encerramento de novas cobranças recorrentes"]
+    Fase2["Fase 2: Expurgo Operacional (D+30 — Política Operacional)\n- Execução de DROP SCHEMA 'tenant_<id>' CASCADE\n- Remoção de credenciais e metadados no schema public\n- Dados deixam de existir no banco de dados ativo"]
     Fase3["Fase 3: Expiração em Backups Físicos (D+60)\n- Backups diários possuem retenção máxima de 30 dias (FIFO)\n- Imagens antigas de backup são destruídas e sobrescritas\n- Expurgo total e irreversível de qualquer mídia"]
 
     Cancel --> Fase1
@@ -113,13 +113,12 @@ flowchart TD
     Fase2 --> Fase3
 ```
 
-1. **Fase 1 — Carência e Exportação de Dados (D+0 a D+30):**
-   - Ao cancelar a assinatura pelo portal (ou via webhook de cancelamento do Asaas), o status da conta é alterado para `canceled`.
-   - Durante 30 dias subsequentes, o advogado titular possui direito de exportar todos os históricos cadastrados de seus clientes em formato aberto (CSV/XLSX).
-   - O envio de novos extratos para processamento fica desabilitado.
+1. **Fase 1 — Carência e Exportação de Dados (D+0 a D+30 — implementado em `app/api/billing.py`):**
+   - Ao cancelar a assinatura pelo portal (ou via webhook de cancelamento do Asaas), a renovação recorrente é encerrada e o acesso permanece ativo até o fim do ciclo vigente.
+   - Durante o período de carência, o advogado titular pode exportar os históricos cadastrados de seus clientes em formato aberto (CSV).
 
-2. **Fase 2 — Expurgo no Banco de Dados Operacional (D+30):**
-   - Decorrido o prazo regulamentar de carência, uma rotina automatizada executa:
+2. **Fase 2 — Expurgo no Banco de Dados Operacional (D+30 — procedimento operacional previsto):**
+   - Decorrido o prazo regulamentar de carência, o procedimento de encerramento de conta executa:
      ```sql
      DROP SCHEMA IF EXISTS "tenant_<advogado_id_hex>" CASCADE;
      DELETE FROM public.advogados WHERE id = '<advogado_id>';

@@ -62,10 +62,10 @@ Adotamos a **Opção C: Schema-per-Tenant no PostgreSQL 16**, combinada com **de
 4. **Defesa em Profundidade na Camada HTTP (`app/api/cnis.py`):**
    - Além do isolamento por schema no PostgreSQL (e para manter isolamento total inclusive em ambientes SQLite de teste em memória), todas as rotas de leitura e exportação (`/cnis/jobs/{job_id}`, `/cnis/jobs/{job_id}/status`, `/cnis/jobs/{job_id}/csv`, `/cnis/clientes/{cliente_id}/csv`) verificam `if not job or job.advogado_id != usuario.id` e retornam **HTTP 404 Not Found**, negando inclusive a existência do UUID pertencente a outro escritório (comprovado em `tests/test_async_cnis_api.py:195` e `tests/test_export.py:238`).
 
-5. **Ciclo de Cancelamento e Expurgo nos Backups:**
-   - **D+0 a D+30:** Cancelamento *self-service* preserva o acesso até o fim do ciclo vigente (`app/api/billing.py`) e permite exportação dos dados em CSV.
-   - **D+30:** Execução atômica de `DROP SCHEMA IF EXISTS "tenant_<32_hex>" CASCADE;` seguida de remoção da conta em `public.advogados`.
-   - **D+60:** Com política de retenção FIFO de 30 dias nos snapshots diários do PostgreSQL, todos os backups contendo dados do tenant cancelado expiram definitivamente em até 60 dias do encerramento.
+5. **Ciclo de Cancelamento e Expurgo nos Backups (Política LGPD):**
+   - **D+0 a D+30 (implementado):** Cancelamento *self-service* preserva o acesso até o fim do ciclo vigente (`app/api/billing.py`) e permite exportação dos dados em CSV.
+   - **D+30 (procedimento operacional previsto):** Execução atômica de `DROP SCHEMA IF EXISTS "tenant_<32_hex>" CASCADE;` seguida de remoção da conta em `public.advogados`.
+   - **D+60 (política de retenção em produção):** Com retenção FIFO de 30 dias nos snapshots diários do PostgreSQL, todos os backups contendo dados do tenant cancelado expiram definitivamente em até 60 dias do encerramento.
 
 ---
 
