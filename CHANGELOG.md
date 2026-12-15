@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.3](https://github.com/thalesgmartins/parse-app/compare/v0.12.2...v0.12.3) (2026-12-15)
+
+
+### Documentation
+
+* limpar duplicatas da E4, resolver conflitos no README, adiciona… ([a7cb159](https://github.com/thalesgmartins/parse-app/commit/a7cb15977e72ddf19cb5cce837ca5c44f0ecaffc))
+* limpar duplicatas da E4, resolver conflitos no README, adicionar slides e resultados reais do k6 ([ee09cc7](https://github.com/thalesgmartins/parse-app/commit/ee09cc7b12f617fb09618b097f53848e8a613186))
+
 ## [0.12.2](https://github.com/thalesgmartins/parse-app/compare/v0.12.1...v0.12.2) (2026-12-11)
 
 
