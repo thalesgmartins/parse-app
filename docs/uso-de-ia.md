@@ -16,11 +16,11 @@ Este documento registra de forma transparente como ferramentas de Inteligência 
 ## 2. Onde Houve Apoio de IA vs Autoria e Validação Humana
 
 ### 2.1 Código de Aplicação e Testes
-- **Geração assistida:** Esqueleto de rotas (`app/api/billing.py`, `app/api/auth.py`), scripts utilitários (`script/demo_isolamento_ao_vivo.py`) e cobertura de testes automatizados (`tests/test_tenancy_quotas.py`, `tests/test_billing_oauth.py`, `tests/test_export.py`).
+- **Geração assistida:** Esqueleto de rotas (`app/api/billing.py`, `app/api/auth.py`), scripts de carga (`script/load/k6_slo.js`, `script/load/preparar_dados_k6.py`) e cobertura de testes automatizados (`tests/test_tenancy_quotas.py`, `tests/test_billing_oauth.py`, `tests/test_export.py`).
 - **Intervenção e validação humana obrigatória:**
   - Correção de regras específicas do parser de extratos CNIS do INSS (`app/core/parser.py`), testando layouts reais em múltiplas colunas com o gerador sintético (`script/gerar_cnis_ficticio.py`).
   - Ajuste manual da troca de contexto multi-tenant no SQLAlchemy (`app/database/tenancy.py`), garantindo a reaplicação do `SET LOCAL search_path` no evento `Session.after_begin` após identificar risco de perda de contexto em conexões retornadas ao pool.
-  - Verificação contínua via `pytest` (89+ testes), `ruff check .`, `ruff format --check .` e `mypy app`.
+  - Verificação contínua via `pytest` (93 testes), `ruff check .`, `ruff format --check .` e `mypy app`.
 
 ### 2.2 Documentação e Correções Pós-Devolutiva
 - **Pontos em que a IA inicialmente divergiu ou precisou de correção humana:**

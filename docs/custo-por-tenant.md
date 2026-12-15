@@ -31,8 +31,8 @@ Para dimensionar o hardware de compute sem estimativas arbitrárias, executamos 
 | :--- | :--- | :---: | :---: | :--- |
 | **Parsing (`extrair_dados_pdf`)** | CNIS sintético 4 páginas, 1996–2026, 162 competências (50,5 KB) | **1.497,3 ms** (~1,50 s) | máx **1.515,7 ms** | Pico alocado no parser: **30,44 MB** |
 | **Validação Fail-Fast (`validar_cabecalho_cnis_rapido`)** | PDF não-CNIS (rejeição antes da fila pesada) | **0,26 ms** | p95 **0,33 ms** | Evita desperdício de CPU em arquivos inválidos |
-| **Polling HTTP (`GET /cnis/jobs/{id}/status`)** | 100 reqs, concorrência 10 (Uvicorn local) | p50 **27,68 ms** | p95 **55,56 ms** | **325,9 req/s**, 0 erros |
-| **Barreira Cross-Tenant (`GET /cnis/jobs/{other}/csv`)** | 100 reqs, concorrência 10 (HTTP 404) | p50 **22,17 ms** | p95 **27,78 ms** | **447,8 req/s**, 0 erros |
+| **Navegação & Polling HTTP (`k6` · `/login` e `/status`)** | 3.284 reqs totais, 10 VUs (Uvicorn 2 workers + Postgres 16) | p50 **26,24 ms** | p95 **54,21 ms** | **65,29 req/s** sustentados, 0 erros |
+| **Barreira Cross-Tenant (`k6` · `/status` e `/csv` 404)** | 1.642 tentativas cross-tenant (Postgres 16 multi-schema) | p50 **48,10 ms** | p95 **60,13 ms** | **0,00% vazamento**, 100% HTTP 404 |
 
 ### Capacidade Derivada do Nó de Compute (2 vCPUs / 4 GB RAM):
 - Assumindo extratos reais mais longos (20–40 páginas, média conservadora de **3,5 s de CPU** por parsing) e fator de utilização segura de **60%** da CPU:

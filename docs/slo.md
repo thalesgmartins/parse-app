@@ -30,34 +30,70 @@ thresholds: {
 }
 ```
 
-### Como executar com o k6 (após subir o ambiente com `docker compose up -d` ou Uvicorn):
+### Como executar com o k6 via Docker (PostgreSQL 16 + Schema-per-Tenant ativo)
 
-```bash
-BASE_URL=http://localhost:8000 \
-COOKIE_TENANT_A="access_token=<JWT_TENANT_A>" \
-JOB_ID_A="<UUID_JOB_TENANT_A>" \
-JOB_ID_B="<UUID_JOB_TENANT_B>" \
-k6 run script/load/k6_slo.js
-```
+1. Suba o banco PostgreSQL e o servidor FastAPI (ex.: `docker compose up -d` ou Uvicorn com `--workers 2`):
+   ```bash
+   uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+   ```
+2. Provisione os dois tenants isolados (`Tenant A` e `Tenant B`) com schemas próprios no PostgreSQL e obtenha as variáveis de ambiente:
+   ```bash
+   uv run python script/load/preparar_dados_k6.py
+   ```
+3. Execute o teste de carga oficial com a imagem `grafana/k6` (usando os valores impressos no passo 2):
+   ```bash
+   docker run --rm --network host -i \
+     -e BASE_URL=http://127.0.0.1:8000 \
+     -e COOKIE_TENANT_A="access_token=<JWT_TENANT_A>" \
+     -e JOB_ID_A="<UUID_JOB_TENANT_A>" \
+     -e JOB_ID_B="<UUID_JOB_TENANT_B>" \
+     grafana/k6:latest run - < script/load/k6_slo.js
+   ```
 
 ---
 
-## 3. Resultados Observados de Carga (Baseline Local)
+## 3. Resultados Observados no k6 (PostgreSQL 16 + Schema-per-Tenant)
 
-Como o ambiente Linux local de desenvolvimento não possui o binário `k6` instalado, executamos os mesmos cenários do `k6_slo.js` contra uma instância **Uvicorn** real (`app.main:app`) por meio do runner reproduzível [`script/load/executar_carga_local.py`](../script/load/executar_carga_local.py) (100 requisições por rota com 10 clientes concorrentes via `httpx2` + SQLite local isolado) e do benchmark do parser (`app/core/parser.py`):
+Execução do script oficial [`script/load/k6_slo.js`](../script/load/k6_slo.js) via `grafana/k6:latest` (rampa de 50 s, até 10 VUs simultâneos, 4 requisições por iteração: `GET /login`, `GET /cnis/jobs/{id}/status`, `GET /cnis/jobs/{outro}/status` e `GET /cnis/jobs/{outro}/csv`) contra o ParseApp conectado a um **PostgreSQL 16 Alpine** com dois schemas isolados (`tenant_<32_hex>`):
 
-```bash
-.venv/bin/python3 script/load/executar_carga_local.py
-```
+### 3.1 Comparativo: 1 Worker vs 2 Workers Uvicorn
 
-| Fluxo / Endpoint Testado | Reqs / Conc. | Erros | Vazão (RPS) | p50 | p95 | p99 | Máx | Meta SLO | Status |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `GET /login` (Navegação geral) | 100 / 10 | 0 | 1.578,4/s | 5,11 ms | **8,46 ms** | 9,58 ms | 9,93 ms | `p95 <= 300 ms` | **Aprovado** |
-| `GET /cnis/jobs/{id}/status` (Polling próprio) | 100 / 10 | 0 | 339,4/s | 26,78 ms | **53,69 ms** | 61,86 ms | 63,99 ms | `p95 <= 300 ms` | **Aprovado** |
-| `GET /cnis/jobs/{outro}/status` (Cross-tenant 404) | 100 / 10 | 0 | 449,0/s | 21,52 ms | **29,23 ms** | 30,60 ms | 30,69 ms | `p95 <= 100 ms` | **Aprovado** |
-| `GET /cnis/jobs/{outro}/csv` (Cross-tenant CSV 404) | 100 / 10 | 0 | 410,0/s | 23,76 ms | **30,86 ms** | 32,12 ms | 33,25 ms | `p95 <= 100 ms` | **Aprovado** |
-| Validação Fail-Fast (`validar_cabecalho_cnis_rapido`) | 20 runs | 0 | — | 0,26 ms | **0,33 ms** | — | — | `p95 <= 3.000 ms` | **Aprovado** |
+| Métrica k6 / Threshold | Meta (SLO) | 1 Worker Uvicorn (3.608 reqs) | 2 Workers Uvicorn (3.284 reqs) | Status (2 Workers) |
+| :--- | :---: | :---: | :---: | :---: |
+| **`latencia_navegacao_ms` (p50 / p95)** | `p(95) < 300 ms` | 7,38 ms / **46,21 ms** | 26,24 ms / **54,21 ms** | **Aprovado** |
+| **`latencia_isolamento_404_ms` (p50 / p95)** | `p(95) < 100 ms` | 36,85 ms / **123,24 ms** (violou) | 48,10 ms / **60,13 ms** | **Aprovado** |
+| **`taxa_vazamento_tenant`** | `rate == 0` | **0,00%** (0 / 1.804) | **0,00%** (0 / 1.642) | **Aprovado** |
+| **`http_req_failed` (erros 5xx)** | `rate < 0.005` | **0,00%** (0 / 3.608) | **0,00%** (0 / 3.284) | **Aprovado** |
+| **Checks aprovados** | `100%` | **100,00%** (3.608 / 3.608) | **100,00%** (3.284 / 3.284) | **Aprovado** |
+| **Vazão sustentada** | — | 72,07 req/s | 65,29 req/s | — |
 
-### Limites e Gargalos Identificados nos Testes (Transparência Técnica)
-- Durante os ensaios com **20 clientes concorrentes simultâneos** em um único processo Uvicorn contra SQLite, observou-se contenção no pool padrão do SQLAlchemy (`pool_size=5, max_overflow=10` = 15 conexões simultâneas em `app/database/session.py`) somado ao fato de `obter_usuario_logado` (`app/api/auth.py:206`) ser `async def` executando driver síncrono.
-- **Ação de evolução planejada:** Para suportar > 15 requisições simultâneas no mesmo instante com folga em produção sobre PostgreSQL 16, recomenda-se ajustar `pool_size=20, max_overflow=20` em `app/database/session.py` e rodar múltiplos workers Uvicorn (`--workers 2` ou `4`).
+Para o **SLO-3 (Validação Fail-Fast)**, a medição direta de `validar_cabecalho_cnis_rapido` em 20 execuções registrou **p50 = 0,26 ms** e **p95 = 0,33 ms** (meta `<= 3.000 ms`, **Aprovado**).
+
+### 3.2 Varredura de Estresse e Ponto de Saturação (Limite por Worker e por Instância)
+
+Para mapear até onde uma única instância (2 vCPUs / 2 workers) aguenta antes de saturar, executamos degraus sequenciais de 10 s no `k6` (`--vus N --duration 10s`) contra o mesmo PostgreSQL 16:
+
+**1 Worker Uvicorn (pool padrão do SQLAlchemy = `5 + 10 = 15` conexões simultâneas):**
+
+| VUs | Vazão | p95 Navegação (`< 300 ms`) | p95 404 (`< 100 ms`) | Erros | Comportamento Observado |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| **5** | 66,6 req/s | **28,77 ms** | **61,85 ms** | 0,00% | Saudável (todos os SLOs atendidos) |
+| **10** | 82,4 req/s | **95,50 ms** | **215,10 ms** | 0,00% | Violou SLO de 100 ms por bloqueio no event loop único |
+| **20** | 0,87 req/s | 175,41 ms | saturado | — | **Colapso:** esgotou as 15 conexões do `QueuePool` |
+| **35** | 0,00 req/s | saturado | saturado | — | **Colapso total** |
+
+**1 Instância · 2 Workers Uvicorn (`2 × 15 = 30` conexões simultâneas):**
+
+| VUs | Vazão | p95 Navegação (`< 300 ms`) | p95 404 (`< 100 ms`) | Erros | Comportamento Observado |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| **10** | **108,7 req/s** | **57,95 ms** | **63,86 ms** | **0,00%** | **Saudável** (todos os SLOs atendidos) |
+| **20** | 17,1 req/s | 68,98 ms | 1m 02s (`p90=59,9 ms`) | 0,18% | 1 worker atingiu > 15 conexões e sofreu timeout de pool |
+| **30** | 20,5 req/s | 65,74 ms | 67,90 ms | 0,00% | No limite absoluto das 30 conexões (vazão degrada) |
+| **40** | 1,75 req/s | **30,36 s** | saturado | — | **Colapso:** atingiu o `pool_timeout=30s` do SQLAlchemy |
+
+- **Capacidade segura da instância atual (2 workers):** até **10–15 VUs contínuos (~108 req/s)** com 0% de erro e 0% de vazamento — o que corresponde a **~500 advogados humanos ativos simultaneamente** considerando uso típico (~1 req a cada 5 s por usuário).
+
+### 3.3 Gargalo Identificado pelo k6 e Ação de Mitigação
+- Com **1 único worker Uvicorn**, o threshold `latencia_isolamento_404_ms` violou a meta de 100 ms (`p95 = 123,24 ms`, código de saída `99` do k6), pois a dependência `obter_usuario_logado` (`app/api/auth.py:206`) é `async def` executando driver síncrono do SQLAlchemy (`psycopg`), causando contenção no event loop único durante os 3 round-trips SQL por requisição autenticada (`SELECT advogados`, `SET LOCAL search_path`, `SELECT extraction_jobs`).
+- Ao subir com **`--workers 2`** (alinhado à instância de **2 vCPUs** cotada em [`docs/custo-por-tenant.md`](custo-por-tenant.md)), o `p95` da barreira cross-tenant caiu pela metade para **60,13 ms** e **todos os 4 thresholds do k6 passaram** (código de saída `0`, 0% de vazamento em 1.642 tentativas cross-tenant).
+- **Evolução futura planejada:** Ajustar `pool_size=20, max_overflow=20` em `app/database/session.py` e migrar `obter_usuario_logado` para `def` (threadpool do Starlette) ou SQLAlchemy assíncrono para escalar ainda mais por worker.
